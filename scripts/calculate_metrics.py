@@ -19,10 +19,10 @@ total_return = net_profit  / initial_balance
 df['entry_time'] = pd.to_datetime(df['entry_time'])
 df['exit_time'] = pd.to_datetime(df['exit_time'])
 total_days = (df['exit_time'].max() - df['exit_time'].min()).days
-yearly_return = ((final_balance / initial_balance) ** (365 / total_days) - 1)
+yearly_return = ((final_balance / initial_balance) ** (365 / total_days) - 1) if total_days > 0 else 0
 
 total_trades = len(df)
-win_trades = len(df[df['result'] == "TP"])
+win_trades = int((df['pnl'] > 0).sum())  # counts profitable EOD_CLOSE too, same rule as is_win below
 loss_trades = total_trades - win_trades
 win_rate = win_trades / total_trades if total_trades > 0 else 0
 
@@ -30,11 +30,11 @@ Expectancy_usd = df['pnl'].mean()
 Expectancy_r = df['r_multiple'].mean()
 gross_profits = df[df['pnl'] > 0]['pnl'].sum()
 gross_losses = abs(df[df['pnl'] < 0]['pnl'].sum())
-profit_factor = gross_profits / gross_losses
-avg_win = gross_profits/win_trades
-avg_loss = gross_losses/loss_trades
+profit_factor = gross_profits / gross_losses if gross_losses > 0 else 0
+avg_win = gross_profits / win_trades if win_trades > 0 else 0
+avg_loss = gross_losses / loss_trades if loss_trades > 0 else 0
 avg_r = df['r_multiple'].mean()
-winloss_ratio = avg_win / avg_loss
+winloss_ratio = avg_win / avg_loss if avg_loss > 0 else 0
 
 df['peak'] = df['balance'].cummax()
 df['drawdown_usd'] = df['peak'] - df['balance']
@@ -50,7 +50,7 @@ recovery_factor = net_profit / max_drawdown_usd if max_drawdown_usd > 0 else 0
 
 avg_mae = df['MAE'].mean()
 avg_mfe = df['MFE'].mean() 
-profit_efficiency = avg_mfe / abs(avg_mae)
+profit_efficiency = avg_mfe / abs(avg_mae) if avg_mae != 0 else 0
 
 
 df['spread_cost'] = df['spread'] * df['lot_size'] * cfg.CONTRACT_SIZE
@@ -83,7 +83,7 @@ print(f"Average Win: {avg_win:.2f} ({win_trades}) , Average Loss: {avg_loss:.2f}
 print(f"Win/Loss Ratio: {winloss_ratio:.2f}")
 print(f"Average R-Multiple: {avg_r:.4f}")
 
-print(f"Max Drawdown: {max_drawdown:.2f}")
+print(f"Max Drawdown: {max_drawdown:.2f}%")
 print(f"Max consecutive wins: {max_consecutive_wins}")
 print(f"Max consecutive losses: {max_consecutive_losses}")
 print(f"Recovery factor: {recovery_factor:.2f}")
@@ -93,8 +93,8 @@ print(f"Average MFE: {avg_mfe:.2f}")
 print(f"Profit Efficiency: {profit_efficiency:.4f}")
 
 print(f"Average spread impact: {avg_spread:.2f}")
-print(f"Total Cost of Spread: {cost}")
+print(f"Total Cost of Spread: {cost:.2f}")
 
 print(f"Sharpe Ratio: {trade_sharpe:.4f}")
 print(f"Sortino Ratio: {trade_sortino:.4f}")
-print(f"Average Duration: {avg_trade_duration} hours")
+print(f"Average Duration: {avg_trade_duration:.2f} hours")
