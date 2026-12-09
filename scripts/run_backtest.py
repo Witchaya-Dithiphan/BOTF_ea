@@ -13,8 +13,9 @@ from src.core.strategy_engine import generate_signals
 
 h1_path = Path("data/btcusd_h1.csv")
 m1_path = Path("data/btcusd_m1.csv")
-if not (h1_path.exists() or m1_path.exists()):
-    print(f"Error: Not found data in path: {data_path}")
+missing = [str(p) for p in (h1_path, m1_path) if not p.exists()]
+if missing:
+    print(f"Error: Not found data in path: {missing}")
     exit(1)
 
 df_h1 = pd.read_csv(h1_path)
