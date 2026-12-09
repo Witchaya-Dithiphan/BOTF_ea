@@ -3,9 +3,5 @@ ccxt
 pandas
 numpy
 ta
-backtesting
 python-dotenv
 pytest
-matplotlib
-plotext
-plotly
