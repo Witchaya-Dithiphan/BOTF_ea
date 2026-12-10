@@ -1,46 +1,63 @@
+"""Extract hourly price bars from MetaTrader 5 and load them into raw_prices.
+
+Run from the project root:  python -m pipeline.extract
+Needs the MT5 terminal to be open. Safe to run again: bars already stored are skipped.
+"""
 import os
 
 import MetaTrader5 as mt5
 import pandas as pd
 from dotenv import load_dotenv
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import text
+
+from pipeline.db import get_engine
 
 load_dotenv()
-SYMBOL = os.environ["MT5_SYMBOL"]                      # ชื่อ symbol จาก .env
+SYMBOL = os.environ["MT5_SYMBOL"]
 
-if not mt5.initialize():
-    raise SystemExit(f"MT5 not available: {mt5.last_error()}")
 
-mt5.symbol_select(SYMBOL, True)
-rates = mt5.copy_rates_from_pos(SYMBOL, mt5.TIMEFRAME_H1, 1, 5)
-mt5.shutdown()
+def extract(count=5):
+    """Return the last `count` closed H1 bars as a DataFrame shaped like raw_prices."""
+    if not mt5.initialize():
+        raise SystemExit(f"MT5 not available: {mt5.last_error()}")
 
-if rates is None:
-    raise SystemExit("no data from MT5")
+    mt5.symbol_select(SYMBOL, True)
+    # Start at position 1: position 0 is the bar still forming, its prices can change.
+    rates = mt5.copy_rates_from_pos(SYMBOL, mt5.TIMEFRAME_H1, 1, count)
+    mt5.shutdown()
 
-df = pd.DataFrame(rates)
-df['symbol']  = SYMBOL
-df['timeframe']  = "H1" 
-df['fetched_at']  = pd.Timestamp.now(tz="UTC")                        # แปลง rates เป็น DataFrame
+    # MT5 returns None instead of raising when the request fails.
+    if rates is None:
+        raise SystemExit("no data from MT5")
 
-url = URL.create(
-    drivername="postgresql+psycopg",    # PostgreSQL through the psycopg 3 driver
-    username = os.environ["DB_USER"],
-    password = os.environ["DB_PASSWORD"],
-    host = os.environ["DB_HOST"],
-    port = os.environ["DB_PORT"],
-    database = os.environ["DB_NAME"],
+    df = pd.DataFrame(rates)
+    # Columns MT5 does not send.
+    df["symbol"] = SYMBOL
+    df["timeframe"] = "H1"
+    df["fetched_at"] = pd.Timestamp.now(tz="UTC")
 
-)
-engine = create_engine(url)
+    return df
 
-sql = text("""
-    INSERT INTO raw_prices (symbol, timeframe, time, open, high, low, close, tick_volume, spread, real_volume, fetched_at )
-    VALUES (:symbol, :timeframe, :time, :open, :high, :low, :close, :tick_volume, :spread, :real_volume, :fetched_at )
-    ON CONFLICT DO NOTHING
-""")
 
-with engine.begin() as conn:
-    result = conn.execute(sql, df.to_dict("records"))
+def load(df):
+    """Insert the bars into raw_prices, skipping the ones already there."""
+    engine = get_engine()
 
-print(f"fetched {len(df)}, inserted {result.rowcount}")
+    # ON CONFLICT DO NOTHING + the table's primary key make this idempotent.
+    sql = text("""
+        INSERT INTO raw_prices (symbol, timeframe, time, open, high, low, close, tick_volume, spread, real_volume, fetched_at)
+        VALUES (:symbol, :timeframe, :time, :open, :high, :low, :close, :tick_volume, :spread, :real_volume, :fetched_at)
+        ON CONFLICT DO NOTHING
+    """)
+
+    # One transaction: all rows are saved, or none if something fails.
+    with engine.begin() as conn:
+        result = conn.execute(sql, df.to_dict("records"))
+
+    print(f"fetched {len(df)}, inserted {result.rowcount}")
+
+
+# Runs only when this file is executed, not when another module imports it.
+if __name__ == "__main__":
+    df = extract()
+    load(df)
