@@ -1,6 +1,6 @@
 """Extract hourly price bars from MetaTrader 5 and load them into raw_prices.
 
-Run from the project root:  python -m pipeline.extract
+Run from the project root:  python -m pipeline.extract_mt5
 Needs the MT5 terminal to be open. Safe to run again: bars already stored are skipped.
 """
 import os
@@ -8,15 +8,21 @@ import os
 import MetaTrader5 as mt5
 import pandas as pd
 from dotenv import load_dotenv
-from sqlalchemy import text
 
-from pipeline.db import get_engine
+from pipeline.db import load_to_db
 
 load_dotenv()
 SYMBOL = os.environ["MT5_SYMBOL"]
 
+# ON CONFLICT DO NOTHING + the table's primary key make the load idempotent.
+INSERT_RAW_PRICES = """
+    INSERT INTO raw_prices (symbol, timeframe, time, open, high, low, close, tick_volume, spread, real_volume, fetched_at)
+    VALUES (:symbol, :timeframe, :time, :open, :high, :low, :close, :tick_volume, :spread, :real_volume, :fetched_at)
+    ON CONFLICT DO NOTHING
+"""
 
-def extract(count=5):
+
+def extract_from_mt5(count=5):
     """Return the last `count` closed H1 bars as a DataFrame shaped like raw_prices."""
     if not mt5.initialize():
         raise SystemExit(f"MT5 not available: {mt5.last_error()}")
@@ -39,25 +45,8 @@ def extract(count=5):
     return df
 
 
-def load(df):
-    """Insert the bars into raw_prices, skipping the ones already there."""
-    engine = get_engine()
-
-    # ON CONFLICT DO NOTHING + the table's primary key make this idempotent.
-    sql = text("""
-        INSERT INTO raw_prices (symbol, timeframe, time, open, high, low, close, tick_volume, spread, real_volume, fetched_at)
-        VALUES (:symbol, :timeframe, :time, :open, :high, :low, :close, :tick_volume, :spread, :real_volume, :fetched_at)
-        ON CONFLICT DO NOTHING
-    """)
-
-    # One transaction: all rows are saved, or none if something fails.
-    with engine.begin() as conn:
-        result = conn.execute(sql, df.to_dict("records"))
-
-    print(f"fetched {len(df)}, inserted {result.rowcount}")
-
-
 # Runs only when this file is executed, not when another module imports it.
 if __name__ == "__main__":
-    df = extract()
-    load(df)
+    df = extract_from_mt5()
+    inserted = load_to_db(df, INSERT_RAW_PRICES)
+    print(f"fetched {len(df)}, inserted {inserted}")
