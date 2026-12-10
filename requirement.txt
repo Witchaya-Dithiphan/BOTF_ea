@@ -6,3 +6,4 @@ ta
 python-dotenv
 pytest
 psycopg[binary]
+sqlalchemy
