@@ -1,28 +1,15 @@
 """Apply the SQL files in sql/ to the database, each one only once.
 
-Run from the project root:  python scripts/migrate.py
+Run from the project root:  python -m scripts.migrate
 Safe to run again: files already recorded in schema_migrations are skipped.
 """
-import os
 from pathlib import Path
 
-from dotenv import load_dotenv
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import text
 
-# Read database settings from .env, so no password is written in the code.
-load_dotenv()
+from pipeline.db import get_engine
 
-# URL.create handles special characters in the password for us.
-url = URL.create(
-    drivername="postgresql+psycopg",    # PostgreSQL through the psycopg 3 driver
-    username = os.environ["DB_USER"],
-    password = os.environ["DB_PASSWORD"],
-    host = os.environ["DB_HOST"],
-    port = os.environ["DB_PORT"],
-    database = os.environ["DB_NAME"],
-
-)
-engine = create_engine(url)
+engine = get_engine()
 
 # Step 1: find out which files were applied before.
 with engine.connect() as conn:
