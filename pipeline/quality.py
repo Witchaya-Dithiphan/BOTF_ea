@@ -38,9 +38,11 @@ def run_checks(df):
     prices = df[["open", "high", "low", "close"]]
     results["price_not_positive"] = (prices <= 0).any(axis=1).sum()
 
-    # Bars are hourly, so a gap over one hour means something is missing.
+    # Count missing bars, not gaps: bars are hourly, so two bars 5 hours apart
+    # have 4 missing between them.
     gap = df["open_time"].diff()
-    results["missing_bars"] = (gap > pd.Timedelta(hours=1)).sum()
+    hours = gap / pd.Timedelta(hours=1)
+    results["missing_bars"] = int((hours - 1).clip(lower=0).sum())
 
     # Freshness: the newest bar should have opened within the last 2 hours.
     age = pd.Timestamp.now(tz="UTC") - df["open_time"].max()
