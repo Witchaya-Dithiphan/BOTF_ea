@@ -26,11 +26,8 @@ INSERT_FEATURES = """
 
 
 def compute_features(df):
-    """Return the bars with indicator columns added.
+    """Return the bars with indicator columns added."""
 
-    The src/ functions also add *_signal columns. They are not stored here
-    because INSERT_FEATURES does not name them.
-    """
     # volume_signal expects a column called "volume".
     data = df.rename(columns={"tick_volume": "volume"})
     data = breakout_signal(data, cfg.BB_WINDOW, cfg.BB_WINDOW_DEV)

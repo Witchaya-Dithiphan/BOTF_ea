@@ -5,7 +5,7 @@ CREATE TABLE signals (
     timeframe TEXT NOT NULL,
     open_time TIMESTAMPTZ NOT NULL,
 
-    -- 1 = buy, -1 = sell, 0 = nothing. NULL = not enough history to decide.
+    -- 1 = buy, -1 = sell, 0 = nothing.
     breakout_signal INTEGER,   -- close broke out of the Bollinger Bands
     trend_signal    INTEGER,   -- close above or below EMA200
     volume_signal   INTEGER,   -- 1 if volume is above its average, else 0
