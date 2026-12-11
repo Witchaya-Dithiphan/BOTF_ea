@@ -42,9 +42,9 @@ def run_checks(df):
     gap = df["open_time"].diff()
     results["missing_bars"] = (gap > pd.Timedelta(hours=1)).sum()
 
-    # Freshness: the newest bar should have opened within the last 3 hours.
+    # Freshness: the newest bar should have opened within the last 2 hours.
     age = pd.Timestamp.now(tz="UTC") - df["open_time"].max()
-    results["stale_data"] = int(age > pd.Timedelta(hours=3))
+    results["stale_data"] = int(age > pd.Timedelta(hours=2))
 
     return results
 
