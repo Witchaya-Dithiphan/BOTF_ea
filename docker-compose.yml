@@ -1,0 +1,28 @@
+# fixed project name, so renaming the folder does not switch to a new empty volume
+name: btc-pipeline
+
+services:
+  data-db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set it in .env}
+      # read by docker/initdb to create the non-superuser app account
+      DB_USER: ${DB_USER:?set it in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?set it in .env}
+      DB_NAME: ${DB_NAME:?set it in .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:?set it in .env}:5432"
+    volumes:
+      # postgres 18+ wants the mount here, not /var/lib/postgresql/data
+      - data-db:/var/lib/postgresql
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h forces TCP, so it is not "healthy" while the temporary init server runs
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  data-db:
